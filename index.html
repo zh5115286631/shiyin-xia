@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<title>拾音匣</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#0d1117;color:#e8edf5;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+  padding:12px 12px calc(128px + env(safe-area-inset-bottom));max-width:600px;margin:0 auto}
+.head{display:flex;align-items:center;gap:11px;margin:2px 0 14px}
+.logo{width:46px;height:46px;border-radius:12px;flex:0 0 auto;object-fit:cover;border:1px solid #1e2733}
+.head h1{font-size:20px;margin:0;letter-spacing:2px}
+.head .st{font-size:11.5px;color:#7d8798;margin-top:3px}
+.row{display:flex;gap:8px;margin-bottom:10px}
+.btn{flex:1;border:0;border-radius:11px;padding:12px 8px;font-size:14.5px;font-weight:600;cursor:pointer;
+  background:linear-gradient(135deg,#2ee6c0,#22b8a0);color:#08221d}
+.btn:active{transform:scale(.985)}
+.btn.ghost{background:#151b24;color:#cfd8e5;border:1px solid #222b38;font-weight:500}
+input[type=text],input[type=search]{width:100%;background:#151b24;border:1px solid #222b38;border-radius:10px;
+  padding:11px 12px;color:#e8edf5;font-size:14.5px;outline:none}
+input::placeholder{color:#5f6a7c}
+.chips{display:flex;gap:8px;margin:10px 0}
+.chip{padding:7px 14px;border-radius:20px;background:#151b24;border:1px solid #222b38;color:#94a1b3;font-size:13px;font-weight:600;cursor:pointer}
+.chip.on{background:#1b3b38;border-color:#2ee6c0;color:#2ee6c0}
+.list{margin-top:4px}
+.item{display:flex;align-items:center;gap:10px;background:#131922;border:1px solid #1e2733;border-radius:12px;padding:10px 11px;margin-bottom:8px}
+.item.playing{border-color:#2ee6c0;background:#12211f}
+.idx{width:22px;text-align:center;color:#5f6a7c;font-size:12px;font-family:ui-monospace,monospace;flex:0 0 auto}
+.meta{flex:1;min-width:0}
+.t1{font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2{font-size:11.5px;color:#7d8798;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acts{display:flex;gap:2px;flex:0 0 auto}
+.ib{width:32px;height:32px;border:0;background:transparent;color:#7d8798;font-size:15px;cursor:pointer;border-radius:8px}
+.ib:active{background:#1c2431}
+.ib.on{color:#2ee6c0}
+.empty{text-align:center;color:#5f6a7c;font-size:13px;padding:34px 10px;line-height:2}
+.player{position:fixed;left:0;right:0;bottom:0;background:rgba(19,25,34,.97);border-top:1px solid #1e2733;
+  padding:8px 12px calc(10px + env(safe-area-inset-bottom));backdrop-filter:blur(10px);z-index:20}
+.pl-top{display:flex;align-items:center;gap:10px}
+.pl-t{flex:1;min-width:0}
+.pl-t1{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-t2{font-size:11px;color:#7d8798;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctrl{display:flex;align-items:center;gap:6px}
+.pb{width:38px;height:38px;border:0;border-radius:50%;background:#1c2431;color:#e8edf5;font-size:15px;cursor:pointer}
+.pb.main{background:linear-gradient(135deg,#2ee6c0,#22b8a0);color:#08221d;width:44px;height:44px;font-size:17px}
+.bar{display:flex;align-items:center;gap:9px;margin-top:6px}
+.bar input[type=range]{flex:1;-webkit-appearance:none;height:4px;border-radius:3px;background:#222b38;outline:none}
+.bar input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:#2ee6c0}
+.tm{font-size:11px;color:#7d8798;font-family:ui-monospace,monospace;flex:0 0 auto}
+.panel{background:#131922;border:1px solid #1e2733;border-radius:12px;padding:11px;margin-bottom:10px}
+.panel p{font-size:12px;color:#7d8798;margin:6px 0 0;line-height:1.6}
+.toast{position:fixed;left:50%;bottom:150px;transform:translate(-50%,16px);background:#243040;color:#fff;padding:10px 18px;
+  border-radius:20px;font-size:13.5px;opacity:0;pointer-events:none;transition:.25s;z-index:60}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:20px;z-index:50}
+.mask.on{display:flex}
+.dlg{background:#151b24;border:1px solid #222b38;border-radius:14px;padding:16px;width:100%;max-width:360px}
+.dlg h3{margin:0 0 12px;font-size:15px}
+.dlg label{font-size:12px;color:#7d8798;display:block;margin:9px 0 5px}
+.dlg .row{margin:14px 0 0}
+</style>
+</head>
+<body>
+
+<div class="head">
+  <img class="logo" id="lg" alt="拾音匣">
+  <div>
+    <h1>拾音匣</h1>
+    <div class="st" id="store">本地 0 首 · 0 MB</div>
+  </div>
+</div>
+
+<div class="row">
+  <button class="btn" id="imp">导入音乐</button>
+  <button class="btn ghost" id="dl">直链下载</button>
+</div>
+
+<div class="panel" id="dlp" style="display:none">
+  <input type="text" id="url" placeholder="粘贴音频直链，例如 https://.../song.mp3">
+  <div class="row" style="margin:9px 0 0">
+    <button class="btn" id="doDl">开始下载</button>
+    <button class="btn ghost" id="cancelDl" style="flex:.6">收起</button>
+  </div>
+  <p>只支持对方网站允许跨域读取的直链；不支持版权平台的加密流媒体。请只下载你有权保存的内容。</p>
+</div>
+
+<input type="search" id="q" placeholder="搜索歌名 / 歌手">
+<div class="chips">
+  <div class="chip on" data-f="all">全部</div>
+  <div class="chip" data-f="fav">收藏</div>
+</div>
+
+<div class="list" id="listWrap"><div class="empty">还没有音乐<br>点上面「导入音乐」从手机里选，或粘贴直链下载</div></div>
+
+<input type="file" id="file" multiple accept="audio/*" style="display:none">
+
+<div class="player">
+  <div class="pl-top">
+    <div class="pl-t"><div class="pl-t1" id="pt1">未在播放</div><div class="pl-t2" id="pt2">—</div></div>
+    <div class="ctrl">
+      <button class="pb" id="prev">⏮</button>
+      <button class="pb main" id="play">▶</button>
+      <button class="pb" id="next">⏭</button>
+      <button class="pb" id="loop" style="font-size:13px">↻</button>
+    </div>
+  </div>
+  <div class="bar">
+    <span class="tm" id="cur">00:00</span>
+    <input type="range" id="seek" min="0" max="1000" value="0">
+    <span class="tm" id="dur">00:00</span>
+  </div>
+</div>
+
+<div class="mask" id="mask"><div class="dlg">
+  <h3>编辑信息</h3>
+  <label>歌名</label><input type="text" id="eT">
+  <label>歌手</label><input type="text" id="eA">
+  <div class="row">
+    <button class="btn" id="okE">保存</button>
+    <button class="btn ghost" id="noE" style="flex:.6">取消</button>
+  </div>
+</div></div>
+
+<div class="toast" id="ts"></div>
+<audio id="au" preload="metadata"></audio>
+
+<script>
+var ICON="data:image/png;base64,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";
+document.getElementById('lg').src=ICON;
+
+var NATIVE = !!window.Native;
+var tracks=[], view='all', kw='', curId=null, loopOne=false, urls={};
+var au=document.getElementById('au'), TS=document.getElementById('ts');
+
+function toast(t){TS.textContent=t;TS.classList.add('on');clearTimeout(TS._t);TS._t=setTimeout(function(){TS.classList.remove('on')},1600)}
+function pad(n){return n<10?'0'+n:''+n}
+function fmt(s){s=Math.floor(s||0);return pad(Math.floor(s/60))+':'+pad(s%60)}
+function mb(b){return (b/1048576).toFixed(b>1048576?1:2)}
+
+var DB=null;
+function openDB(){return new Promise(function(res,rej){
+  if(DB) return res(DB);
+  var r=indexedDB.open('shiyin',1);
+  r.onupgradeneeded=function(e){var d=e.target.result;if(!d.objectStoreNames.contains('tracks'))d.createObjectStore('tracks',{keyPath:'id'});};
+  r.onsuccess=function(e){DB=e.target.result;res(DB)};
+  r.onerror=function(){rej(r.error)};
+})}
+function dbAll(){return openDB().then(function(d){return new Promise(function(res){
+  var q=d.transaction('tracks','readonly').objectStore('tracks').getAll();
+  q.onsuccess=function(){res(q.result||[])};q.onerror=function(){res([])}})})}
+function dbPut(t){return openDB().then(function(d){return new Promise(function(res){
+  var q=d.transaction('tracks','readwrite').objectStore('tracks').put(t);
+  q.onsuccess=function(){res()};q.onerror=function(){res()}})})}
+function dbDel(id){return openDB().then(function(d){return new Promise(function(res){
+  var q=d.transaction('tracks','readwrite').objectStore('tracks').delete(id);
+  q.onsuccess=function(){res()};q.onerror=function(){res()}})})}
+
+function parseID3(buf){
+  var out={};
+  try{
+    var v=new DataView(buf);
+    if(buf.byteLength<10) return out;
+    if(String.fromCharCode(v.getUint8(0),v.getUint8(1),v.getUint8(2))!=='ID3') return out;
+    var ver=v.getUint8(3), size=((v.getUint8(6)&127)<<21)|((v.getUint8(7)&127)<<14)|((v.getUint8(8)&127)<<7)|(v.getUint8(9)&127);
+    var p=10, end=Math.min(10+size, buf.byteLength);
+    while(p+10<end){
+      var id='';
+      for(var i=0;i<4;i++){var c=v.getUint8(p+i); if(c<48||c>90){id='';break;} id+=String.fromCharCode(c);}
+      if(!id) break;
+      var fs=ver===4?((v.getUint8(p+4)&127)<<21)|((v.getUint8(p+5)&127)<<14)|((v.getUint8(p+6)&127)<<7)|(v.getUint8(p+7)&127)
+                    :(v.getUint8(p+4)<<24)|(v.getUint8(p+5)<<16)|(v.getUint8(p+6)<<8)|v.getUint8(p+7);
+      if(fs<=0) break;
+      if(id==='TIT2'||id==='TPE1'){
+        var enc=v.getUint8(p+10), bytes=new Uint8Array(buf,p+11,Math.min(fs-1,end-p-11));
+        var s='';
+        try{
+          if(enc===1||enc===2){ s=new TextDecoder('utf-16'+(enc===2?'be':'le')).decode(bytes); }
+          else { s=new TextDecoder('utf-8').decode(bytes); }
+        }catch(e){ s=''; }
+        s=s.replace(/\u0000/g,'').trim();
+        if(s) out[id==='TIT2'?'title':'artist']=s;
+      }
+      p+=10+fs;
+    }
+  }catch(e){}
+  return out;
+}
+
+function visible(){
+  return tracks.filter(function(t){
+    if(view==='fav' && !t.fav) return false;
+    if(!kw) return true;
+    var s=(t.title+' '+(t.artist||'')).toLowerCase();
+    return s.indexOf(kw.toLowerCase())>=0;
+  });
+}
+function render(){
+  var arr=visible(), w=document.getElementById('listWrap');
+  document.getElementById('store').textContent='本地 '+tracks.length+' 首 · '+mb(tracks.reduce(function(a,b){return a+(b.size||0)},0))+' MB';
+  if(!arr.length){
+    w.innerHTML='<div class="empty">'+(tracks.length?'没有匹配的音乐':'还没有音乐<br>点上面「导入音乐」从手机里选，或粘贴直链下载')+'</div>';
+    return;
+  }
+  w.innerHTML=arr.map(function(t,i){
+    return '<div class="item'+(t.id===curId?' playing':'')+'" data-id="'+t.id+'">'
+      +'<div class="idx">'+pad(i+1)+'</div>'
+      +'<div class="meta"><div class="t1">'+esc(t.title)+'</div>'
+      +'<div class="t2">'+esc(t.artist||'未知歌手')+(t.dur?' · '+fmt(t.dur):'')+(t.size?' · '+mb(t.size)+' MB':'')+'</div></div>'
+      +'<div class="acts">'
+      +'<button class="ib '+(t.fav?'on':'')+'" data-a="fav">'+(t.fav?'★':'☆')+'</button>'
+      +'<button class="ib" data-a="edit">✎</button>'
+      +'<button class="ib" data-a="del">🗑</button>'
+      +'</div></div>';
+  }).join('');
+}
+function esc(s){return (s||'').replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+
+function srcOf(t){
+  if(t.path) return 'file://'+t.path;
+  if(urls[t.id]) return urls[t.id];
+  if(t.blob){ urls[t.id]=URL.createObjectURL(t.blob); return urls[t.id]; }
+  return '';
+}
+function playTrack(id){
+  var t=tracks.filter(function(x){return x.id===id})[0]; if(!t) return;
+  curId=id;
+  au.src=srcOf(t);
+  au.play().catch(function(){toast('这个文件播放不了（格式不支持）')});
+  document.getElementById('pt1').textContent=t.title;
+  document.getElementById('pt2').textContent=(t.artist||'未知歌手');
+  document.getElementById('play').textContent='⏸';
+  render();
+}
+function step(d){
+  var arr=visible(); if(!arr.length) return;
+  var i=arr.map(function(t){return t.id}).indexOf(curId);
+  i=(i+d+arr.length)%arr.length;
+  playTrack(arr[i].id);
+}
+
+document.getElementById('imp').onclick=function(){
+  if(NATIVE){ Native.pickAudio(); }
+  else document.getElementById('file').click();
+};
+document.getElementById('file').onchange=function(e){
+  var fs=[].slice.call(e.target.files||[]);
+  if(!fs.length) return;
+  var done=0;
+  fs.forEach(function(f){
+    var head=f.slice(0,Math.min(f.size,262144));
+    head.arrayBuffer().then(function(buf){
+      var tag=parseID3(buf);
+      var base=f.name.replace(/\.[^.]+$/,'');
+      var t={id:'t'+Date.now()+Math.random().toString(36).slice(2,7),
+             title:tag.title||base, artist:tag.artist||'', size:f.size, mime:f.type||'audio/mpeg',
+             blob:f, fav:0, added:Date.now(), dur:0};
+      return dbPut(t).then(function(){
+        var a=new Audio(); var u=URL.createObjectURL(f);
+        a.preload='metadata';
+        a.onloadedmetadata=function(){ t.dur=a.duration||0; dbPut(t); URL.revokeObjectURL(u); };
+        a.onerror=function(){ URL.revokeObjectURL(u) };
+        a.src=u;
+      });
+    }).then(function(){
+      done++; if(done===fs.length){ load(); toast('已导入 '+fs.length+' 首'); }
+    });
+  });
+  e.target.value='';
+};
+
+window.onNativeImport=function(json){
+  try{ var arr=JSON.parse(json); }catch(e){ var arr=[]; }
+  load();
+  toast(arr.length?('已导入 '+arr.length+' 首'):'没有选到文件');
+};
+
+document.getElementById('dl').onclick=function(){
+  var p=document.getElementById('dlp');
+  p.style.display = p.style.display==='none' ? 'block':'none';
+};
+document.getElementById('cancelDl').onclick=function(){document.getElementById('dlp').style.display='none'};
+document.getElementById('doDl').onclick=function(){
+  var u=(document.getElementById('url').value||'').trim();
+  if(!u) return toast('先粘贴链接');
+  toast('正在下载…');
+  fetch(u).then(function(r){
+    if(!r.ok) throw 0;
+    return r.blob();
+  }).then(function(b){
+    var name=decodeURIComponent((u.split('?')[0].split('/').pop())||'audio.mp3');
+    var title=name.replace(/\.[^.]+$/,'');
+    if(NATIVE){
+      var fr=new FileReader();
+      fr.onload=function(){
+        var b64=String(fr.result).split(',')[1];
+        var ok=Native.saveBase64(name,b64);
+        load(); toast(ok?'已下载并保存':'保存失败');
+      };
+      fr.readAsDataURL(b);
+    }else{
+      var t={id:'t'+Date.now()+Math.random().toString(36).slice(2,7),title:title,artist:'',size:b.size,
+             mime:b.type||'audio/mpeg',blob:b,fav:0,added:Date.now(),dur:0};
+      dbPut(t).then(function(){ load(); toast('已下载：'+title); });
+    }
+  }).catch(function(){ toast('下载失败：对方不允许跨域或链接无效') });
+  document.getElementById('dlp').style.display='none';
+};
+
+document.getElementById('listWrap').addEventListener('click',function(e){
+  var it=e.target.closest('.item'); if(!it) return;
+  var id=it.dataset.id, btn=e.target.closest('.ib');
+  var t=tracks.filter(function(x){return x.id===id})[0]; if(!t) return;
+  if(!btn){ playTrack(id); return; }
+  var a=btn.dataset.a;
+  if(a==='fav'){
+    t.fav=t.fav?0:1;
+    if(NATIVE){
+      var m=JSON.parse(localStorage.getItem('sy_meta')||'{}');
+      m[t.path]={title:t.title,artist:t.artist,fav:t.fav};
+      localStorage.setItem('sy_meta',JSON.stringify(m));
+      render(); return;
+    }
+    dbPut(t).then(render);
+  }else if(a==='edit'){
+    openEdit(t);
+  }else if(a==='del'){
+    if(!confirm('删除《'+t.title+'》？')) return;
+    if(NATIVE){
+      Native.del(t.path); load(); toast('已删除');
+    }else{
+      dbDel(id).then(function(){ if(urls[id]){URL.revokeObjectURL(urls[id]);delete urls[id]} load(); toast('已删除') });
+    }
+  }
+});
+
+var editing=null;
+function openEdit(t){
+  editing=t;
+  document.getElementById('eT').value=t.title||'';
+  document.getElementById('eA').value=t.artist||'';
+  document.getElementById('mask').classList.add('on');
+}
+document.getElementById('noE').onclick=function(){document.getElementById('mask').classList.remove('on')};
+document.getElementById('okE').onclick=function(){
+  if(!editing) return;
+  editing.title=document.getElementById('eT').value.trim()||editing.title;
+  editing.artist=document.getElementById('eA').value.trim();
+  if(NATIVE){
+    var m=JSON.parse(localStorage.getItem('sy_meta')||'{}');
+    m[editing.path]={title:editing.title,artist:editing.artist,fav:editing.fav};
+    localStorage.setItem('sy_meta',JSON.stringify(m));
+    document.getElementById('mask').classList.remove('on'); load(); toast('已保存');
+    return;
+  }
+  dbPut(editing).then(function(){
+    document.getElementById('mask').classList.remove('on'); render(); toast('已保存');
+  });
+};
+
+document.getElementById('play').onclick=function(){
+  if(!curId){ if(visible().length) playTrack(visible()[0].id); return; }
+  if(au.paused){ au.play().catch(function(){}); this.textContent='⏸'; }
+  else { au.pause(); this.textContent='▶'; }
+};
+document.getElementById('prev').onclick=function(){step(-1)};
+document.getElementById('next').onclick=function(){step(1)};
+document.getElementById('loop').onclick=function(){
+  loopOne=!loopOne; au.loop=loopOne;
+  this.classList.toggle('on',loopOne);
+  toast(loopOne?'单曲循环':'顺序播放');
+};
+au.addEventListener('timeupdate',function(){
+  document.getElementById('cur').textContent=fmt(au.currentTime);
+  if(au.duration) document.getElementById('seek').value=Math.round(au.currentTime/au.duration*1000);
+});
+au.addEventListener('loadedmetadata',function(){
+  document.getElementById('dur').textContent=fmt(au.duration);
+});
+au.addEventListener('ended',function(){
+  if(loopOne) return;
+  var arr=visible(), i=arr.map(function(t){return t.id}).indexOf(curId);
+  if(i>=0 && i<arr.length-1) playTrack(arr[i+1].id);
+  else document.getElementById('play').textContent='▶';
+});
+document.getElementById('seek').oninput=function(){
+  if(au.duration) au.currentTime=this.value/1000*au.duration;
+};
+
+document.getElementById('q').oninput=function(){ kw=this.value.trim(); render(); };
+document.querySelector('.chips').addEventListener('click',function(e){
+  var c=e.target.closest('.chip'); if(!c) return;
+  [].forEach.call(this.children,function(x){x.classList.remove('on')});
+  c.classList.add('on'); view=c.dataset.f; render();
+});
+
+function load(){
+  if(NATIVE){
+    var list=[];
+    try{ list=JSON.parse(Native.list()) }catch(e){ list=[] }
+    var meta=JSON.parse(localStorage.getItem('sy_meta')||'{}');
+    tracks=list.map(function(f,i){
+      var m=meta[f.path]||{};
+      return {id:'n'+i, title:m.title||f.title||f.name, artist:m.artist||'', size:f.size, dur:f.dur||0,
+              path:f.path, fav:m.fav||0};
+    });
+    render(); return;
+  }
+  dbAll().then(function(rows){
+    tracks=rows.sort(function(a,b){return (b.added||0)-(a.added||0)});
+    render();
+  }).catch(function(){ render(); });
+}
+load();
+</script>
+</body>
+</html>
