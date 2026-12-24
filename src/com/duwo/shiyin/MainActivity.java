@@ -2,9 +2,11 @@ package com.duwo.shiyin;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.view.KeyEvent;
@@ -24,18 +26,24 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class MainActivity extends Activity {
 
     private static final int REQ_PICK = 1001;
+    private static final int REQ_TREE = 1002;
+
     private WebView web;
     private File dir;
     private ValueCallback<Uri[]> pending;
+    private SharedPreferences sp;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        sp = getSharedPreferences("shiyin", MODE_PRIVATE);
         dir = new File(getFilesDir(), "music");
         if (!dir.exists()) dir.mkdirs();
 
@@ -50,7 +58,15 @@ public class MainActivity extends Activity {
         s.setJavaScriptCanOpenWindowsAutomatically(true);
 
         web.addJavascriptInterface(new Bridge(), "Native");
-        web.setWebViewClient(new WebViewClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                try {
+                    v.evaluateJavascript(readAsset("folder-setting.js"), null);
+                } catch (Exception e) {
+                }
+            }
+        });
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
@@ -62,6 +78,20 @@ public class MainActivity extends Activity {
 
         setContentView(web);
         web.loadUrl("file:///android_asset/index.html");
+    }
+
+    private String readAsset(String n) {
+        try {
+            InputStream in = getAssets().open(n);
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int r;
+            while ((r = in.read(buf)) > 0) bo.write(buf, 0, r);
+            in.close();
+            return new String(bo.toByteArray(), "UTF-8");
+        } catch (Exception e) {
+            return "0";
+        }
     }
 
     private void openPicker() {
@@ -76,31 +106,133 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void openFolderPicker() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+        try {
+            startActivityForResult(i, REQ_TREE);
+        } catch (Exception e) {
+            Toast.makeText(this, "系统不支持文件夹选择器", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
-        if (req != REQ_PICK) { super.onActivityResult(req, res, data); return; }
-        List<Uri> uris = new ArrayList<Uri>();
-        if (res == RESULT_OK && data != null) {
-            if (data.getClipData() != null) {
-                int n = data.getClipData().getItemCount();
-                for (int i = 0; i < n; i++) uris.add(data.getClipData().getItemAt(i).getUri());
-            } else if (data.getData() != null) {
-                uris.add(data.getData());
+        if (req == REQ_PICK) {
+            List<Uri> uris = new ArrayList<Uri>();
+            if (res == RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    int n = data.getClipData().getItemCount();
+                    for (int i = 0; i < n; i++) uris.add(data.getClipData().getItemAt(i).getUri());
+                } else if (data.getData() != null) {
+                    uris.add(data.getData());
+                }
             }
+            List<File> added = new ArrayList<File>();
+            for (Uri u : uris) {
+                File f = copyIn(u);
+                if (f != null) added.add(f);
+            }
+            if (pending != null) {
+                pending.onReceiveValue(uris.isEmpty() ? null : uris.toArray(new Uri[0]));
+                pending = null;
+            }
+            final String js = "window.onNativeImport(" + q(jsonOf(added)) + ")";
+            web.post(new Runnable() {
+                @Override public void run() { web.evaluateJavascript(js, null); }
+            });
+            return;
         }
-        List<File> added = new ArrayList<File>();
-        for (Uri u : uris) {
-            File f = copyIn(u);
-            if (f != null) added.add(f);
+        if (req == REQ_TREE) {
+            if (res == RESULT_OK && data != null && data.getData() != null) {
+                Uri u = data.getData();
+                try {
+                    getContentResolver().takePersistableUriPermission(u,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                } catch (Exception e) {
+                }
+                sp.edit().putString("tree", u.toString()).apply();
+            }
+            final String js = "window.onFolderChanged(" + q(folderName()) + ")";
+            web.post(new Runnable() {
+                @Override public void run() { web.evaluateJavascript(js, null); }
+            });
+            return;
         }
-        if (pending != null) {
-            pending.onReceiveValue(uris.isEmpty() ? null : uris.toArray(new Uri[0]));
-            pending = null;
+        super.onActivityResult(req, res, data);
+    }
+
+    private String folderName() {
+        String s = sp.getString("tree", "");
+        if (s.length() == 0) return "";
+        try {
+            Uri tree = Uri.parse(s);
+            Uri doc = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+            Cursor c = getContentResolver().query(doc,
+                    new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null);
+            if (c != null) {
+                try {
+                    if (c.moveToFirst()) return c.getString(0);
+                } finally {
+                    c.close();
+                }
+            }
+        } catch (Exception e) {
         }
-        final String js = "window.onNativeImport(" + q(jsonOf(added)) + ")";
-        web.post(new Runnable() {
-            @Override public void run() { web.evaluateJavascript(js, null); }
-        });
+        return "已选文件夹";
+    }
+
+    private String uniqueName(Uri tree, String tid, String name) {
+        Set<String> have = new HashSet<String>();
+        try {
+            Uri child = DocumentsContract.buildChildDocumentsUriUsingTree(tree, tid);
+            Cursor c = getContentResolver().query(child,
+                    new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null);
+            if (c != null) {
+                while (c.moveToNext()) have.add(c.getString(0));
+                c.close();
+            }
+        } catch (Exception e) {
+        }
+        if (!have.contains(name)) return name;
+        String base = name, ext = "";
+        int d = name.lastIndexOf('.');
+        if (d > 0) { base = name.substring(0, d); ext = name.substring(d); }
+        int i = 1;
+        String n;
+        do { n = base + "(" + (i++) + ")" + ext; } while (have.contains(n));
+        return n;
+    }
+
+    private String mimeOf(String name) {
+        String l = name.toLowerCase();
+        if (l.endsWith(".mp3")) return "audio/mpeg";
+        if (l.endsWith(".m4a") || l.endsWith(".aac")) return "audio/mp4";
+        if (l.endsWith(".flac")) return "audio/flac";
+        if (l.endsWith(".wav")) return "audio/wav";
+        if (l.endsWith(".ogg") || l.endsWith(".opus")) return "audio/ogg";
+        return "audio/mpeg";
+    }
+
+    private boolean exportToFolder(String name, byte[] data) {
+        String s = sp.getString("tree", "");
+        if (s.length() == 0) return false;
+        try {
+            Uri tree = Uri.parse(s);
+            String tid = DocumentsContract.getTreeDocumentId(tree);
+            Uri dirUri = DocumentsContract.buildDocumentUriUsingTree(tree, tid);
+            Uri f = DocumentsContract.createDocument(getContentResolver(), dirUri, mimeOf(name), uniqueName(tree, tid, name));
+            if (f == null) return false;
+            OutputStream os = getContentResolver().openOutputStream(f);
+            if (os == null) return false;
+            os.write(data);
+            os.flush();
+            os.close();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private String displayName(Uri u) {
@@ -218,6 +350,23 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String folder() {
+            return folderName();
+        }
+
+        @JavascriptInterface
+        public void chooseFolder() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { openFolderPicker(); }
+            });
+        }
+
+        @JavascriptInterface
+        public void resetFolder() {
+            sp.edit().remove("tree").apply();
+        }
+
+        @JavascriptInterface
         public String saveBase64(String name, String b64) {
             try {
                 if (name == null || name.length() == 0) name = "audio_" + System.currentTimeMillis() + ".mp3";
@@ -232,6 +381,7 @@ public class MainActivity extends Activity {
                 FileOutputStream out = new FileOutputStream(f);
                 out.write(data);
                 out.close();
+                exportToFolder(f.getName(), data);
                 return f.getAbsolutePath();
             } catch (Exception e) {
                 return "";
