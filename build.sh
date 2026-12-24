@@ -7,11 +7,12 @@ JAR=$(ls -d "$SDK"/platforms/android-* | tail -1)/android.jar
 echo "build-tools: $BT"
 echo "android.jar: $JAR"
 
-rm -rf build res
+rm -rf build res assets
 mkdir -p build/gen build/dex res/mipmap-xxhdpi assets
 
-# 页面与图标同源：图标直接从 index.html 里内嵌的 base64 解出来
 cp index.html assets/index.html
+cp folder-setting.js assets/folder-setting.js
+
 python3 - <<'PY'
 import re, base64
 s = open('assets/index.html', encoding='utf-8').read()
